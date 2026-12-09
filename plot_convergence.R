@@ -3,214 +3,365 @@
 # number of simulations increases, against the analytic ('true') PMO.
 
 library(data.table)
-library(dplyr)
-library(ggplot2)
 library(scales)
 
+source("figure_style.R")
 source("compute_analytic_pmo.R")
 
+PMO_PROFILES <- list(
+  stacked = list(
+    width = 90 / 25.4, height = FIGURE_STYLE$stacked_panel_height_mm / 25.4
+  ),
+  quad = list(
+    width = FIGURE_STYLE$wide_width_mm / 2 / 25.4, height = FIGURE_STYLE$stacked_panel_height_mm / 25.4
+  ),
+  single = list(
+    width = 246.123 / 72, height = 137.14 / 72
+  )
+)
+
+pt_to_mm <- function(pt) pt * 25.4 / 72.27
+
+format_pmo_n <- function(x) {
+  format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
+}
+
+sequence_string <- function(target) {
+  paste0("{", paste(target, collapse = ","), "}")
+}
+
 get_running_outbreak_prop <- function(dt, sequence_list) {
-  
   dt <- as.data.table(dt)
+  required <- c(names(sequence_list), "outcome_bin")
+  missing <- setdiff(required, names(dt))
+  if (length(missing)) {
+    stop("Missing master_dt columns: ", paste(missing, collapse = ", "))
+  }
   
   match_condition <- rep(TRUE, nrow(dt))
-  
   for (var in names(sequence_list)) {
-    match_condition <- match_condition & (dt[[var]] == sequence_list[[var]])
+    match_condition <- match_condition &
+      !is.na(dt[[var]]) & dt[[var]] == sequence_list[[var]]
   }
-  
   matched_rows <- which(match_condition)
-  
-  if (length(matched_rows) == 0) {
-    return(data.table(
-      master_row = integer(),
-      match_index = integer(),
-      prop_major_outbreak = numeric()
-    ))
+  if (!length(matched_rows)) {
+    return(data.table(master_row = integer(),
+                      match_index = integer(),
+                      prop_major_outbreak = numeric()))
   }
-  
   outcomes <- dt$outcome_bin[matched_rows]
-  
-  running_prop <- cumsum(outcomes == 1) / seq_along(outcomes)
+  if (anyNA(outcomes)) stop("Missing outcome_bin among matched rows.")
   
   data.table(
-    master_row = matched_rows,               # total simulations processed
-    match_index = seq_along(matched_rows),   # number of matches seen
-    prop_major_outbreak = running_prop
+    master_row = matched_rows,
+    match_index = seq_along(matched_rows),
+    prop_major_outbreak = cumsum(outcomes == 1) / seq_along(outcomes)
   )
 }
 
-# Main plotting function
+get_convergence_n <- function(df, lower_bound, upper_bound) {
+  df <- df[order(df$sims), ]
+  if (!nrow(df)) return(NA_real_)
+  in_band <- !is.na(df$pmo) &
+    df$pmo >= lower_bound & df$pmo <= upper_bound
+  consistent_from_here <- rev(cummin(as.integer(rev(in_band)))) == 1L
+  idx <- which(consistent_from_here)
+  if (length(idx)) as.numeric(df$sims[idx[1]]) else NA_real_
+}
+
+# Text to the right of a convergence marker except when close to the
+# right-hand side of the log-scale plot, to avoid clipping.
+annotation_position <- function(n, x_max = 1e6, side = NULL) {
+  if (is.null(side)) side <- if (n > 2e4) "left" else "right"
+  if (identical(side, "left")) {
+    list(x = n / 1.13, hjust = 1)
+  } else {
+    list(x = n * 1.15, hjust = 0)
+  }
+}
+
+# Clip only curve ink at the display cutoff, without clipping grid padding.
+# A vertical step at xmax otherwise extends half its stroke width past xmax.
+GeomConvergenceStep <- ggplot2::ggproto(
+  "GeomConvergenceStep", ggplot2::GeomStep,
+  draw_panel = function(data, panel_params, coord, lineend = "butt", linejoin = "round",
+                        linemitre = 10, arrow = NULL, arrow.fill = NULL,
+                        direction = "hv", flipped_aes = FALSE) {
+    curve <- ggplot2::GeomStep$draw_panel(
+      data, panel_params, coord, lineend = lineend, linejoin = linejoin,
+      linemitre = linemitre, arrow = arrow, arrow.fill = arrow.fill,
+      direction = direction, flipped_aes = flipped_aes
+    )
+    # ggplot has already transformed the log10 x scale at this stage.
+    cap <- coord$transform(data.frame(x = log10(1e6), y = 0), panel_params)$x[1]
+    if (cap <= 0) return(grid::nullGrob())
+    if (cap >= 1) return(curve)
+    grid::grobTree(curve, vp = grid::viewport(
+      x = 0, width = cap, just = "left", xscale = c(0, cap), clip = "on"
+    ))
+  }
+)
+geom_convergence_step <- function(...) {
+  layer <- ggplot2::geom_step(...)
+  layer$geom <- GeomConvergenceStep
+  layer
+}
+
+# ggplot2 builds a single geom_step() path with approximately twice as
+# many vertices as observations. Illustrator truncates imported PDF paths
+# that exceed about 32,000 vertices. Split long curves into independently
+# editable paths, repeating each preceding endpoint to avoid visual gaps.
+# This changes ONLY the graphics, never the estimates or convergence results.
+chunk_step_path <- function(df, chunk_rows = 3000L) {
+  if (chunk_rows < 2L) stop("chunk_rows must be at least 2.")
+  n <- nrow(df)
+  if (n == 0L) {
+    df$path_chunk <- integer(0)
+    return(df)
+  }
+  if (n == 1L) {
+    df$path_chunk <- 1L
+    return(df)
+  }
+  starts <- seq.int(1L, n - 1L, by = chunk_rows - 1L)
+  pieces <- lapply(seq_along(starts), function(k) {
+    first <- starts[k]
+    last <- min(n, first + chunk_rows - 1L)
+    part <- df[first:last, , drop = FALSE]
+    part$path_chunk <- as.integer(k)
+    part
+  })
+  data.table::rbindlist(pieces, use.names = TRUE)
+}
+
 plot_convergence <- function(target,
                              master_dt,
                              width = 0.1,
                              panel_label = NULL,
-                             merged_dir = ".") {
+                             merged_dir = ".",
+                             profile = c("stacked", "quad", "single"),
+                             ml_file = NULL,
+                             annotation_y = NULL,
+                             font_family = FIGURE_STYLE$font_family,
+                             w_file = "data/serial_interval_weights.rds",
+                             analytic_prob = NULL,
+                             prior_min = 0,
+                             prior_max = 10,
+                             annotation_side = list()) {
   
-  len <- length(target)
-  col_names <- paste0("I", seq_len(len))
-  
-  # ML PMOs: load merged file. otherwise load classifier and use predict() on target
-
-  file_suffix <- paste0(len, "_weeks")
-  
-  ml_df <- fread(file.path(
-    merged_dir,
-    paste0("merged_pmo_", file_suffix, ".csv")
-  ))
-  
-  for (j in seq_along(target)) {
-    ml_df <- ml_df[get(col_names[j]) == target[j]]
+  profile <- match.arg(profile)
+  target <- as.integer(target)
+  if (!length(target) || anyNA(target) || any(target < 0)) {
+    stop("target must be a non-empty vector of non-negative incidence counts.")
   }
+  if (!is.finite(width) || width <= 0 || width > 1) {
+    stop("width must be in (0, 1].")
+  }
+  if (!length(analytic_prob)) analytic_prob <- NULL
   
-  ml_df <- ml_df %>%
-    select(n_train, pmo_ml) %>%
-    rename(sims = n_train, pmo = pmo_ml) %>%
-    mutate(method = "ML")
+  col_names <- paste0("I", seq_along(target))
   
-  # TM PMOs: compute from master simulations
+  if (is.null(ml_file)) {
+    ml_file <- file.path(
+      merged_dir,
+      paste0("new_merged_pmo_", paste0(col_names, collapse = ""), ".csv")
+    )
+  }
+  if (!file.exists(ml_file)) {
+    stop("Cannot find ML predictions: ", ml_file,
+         "\nPass ml_file = 'path/to/your/file.csv' if named differently.")
+  }
+  ml_data <- fread(ml_file)
+  needed <- c(col_names, "n_train", "pmo_ml")
+  missing <- setdiff(needed, names(ml_data))
+  if (length(missing)) {
+    stop("Missing ML CSV columns: ", paste(missing, collapse = ", "))
+  }
+  for (j in seq_along(target)) {
+    ml_data <- ml_data[get(col_names[j]) == target[j]]
+  }
+  if (!nrow(ml_data)) {
+    stop("Incidence sequence ", sequence_string(target),
+         " was not found in ", ml_file)
+  }
+  ml_df <- ml_data[, .(sims = as.numeric(n_train),
+                       pmo = as.numeric(pmo_ml))]
+  setorder(ml_df, sims)
+  if (anyNA(ml_df$sims) || anyNA(ml_df$pmo) ||
+      any(ml_df$sims < 1) || any(ml_df$pmo < 0 | ml_df$pmo > 1)) {
+    stop("Invalid n_train or pmo_ml values in the ML file.")
+  }
+  if (anyDuplicated(ml_df$sims)) {
+    stop("Multiple ML estimates found at the same n_train. ",
+         "Filter to one classifier/seed before plotting.")
+  }
+  master_dt <- as.data.table(master_dt)
   sequence_list <- setNames(as.list(target), col_names)
   tm_running <- get_running_outbreak_prop(master_dt, sequence_list)
-  
-  if (nrow(tm_running) == 0) {
-    stop("Sequence not found in master dataset.")
+  if (!nrow(tm_running)) {
+    stop("No exact TM matches for ", sequence_string(target), ".")
   }
-  
-  tm_df <- tm_running %>%
-    transmute(
-      sims = master_row,               # total simulations
-      pmo  = prop_major_outbreak,
-      match_index = match_index,
-      method = "TM"
+  tm_df <- tm_running[, .(sims = as.numeric(master_row),
+                          pmo = prop_major_outbreak,
+                          match_index = match_index)]
+  last_n <- nrow(master_dt)
+  if (tm_df$sims[nrow(tm_df)] < last_n) {
+    tm_df <- rbind(tm_df, data.table(
+      sims = as.numeric(last_n),
+      pmo = tm_df$pmo[nrow(tm_df)],
+      match_index = tm_df$match_index[nrow(tm_df)]
+    ))
+  }
+  if (is.null(analytic_prob)) {
+    w <- readRDS(w_file)
+    analytic_prob <- compute_analytic_outbreak_prob(
+      I = target, w = w, prior = prior_R(prior_min, prior_max)
     )
+  }
+  if (length(analytic_prob) != 1 || !is.finite(analytic_prob) ||
+      analytic_prob < 0 || analytic_prob > 1) {
+    stop("analytic_prob must be one probability in [0, 1].")
+  }
+  lower_bound <- max(0, analytic_prob - width / 2)
+  upper_bound <- min(1, analytic_prob + width / 2)
   
-  w <- readRDS("data/serial_interval_weights.rds")
-  true_prob <- compute_analytic_outbreak_prob(
-    I = target,
-    w = w,
-    prior = prior_R(0,10)
-  )
+  critical_n_ml <- get_convergence_n(ml_df, lower_bound, upper_bound)
+  critical_n_tm <- get_convergence_n(tm_df, lower_bound, upper_bound)
+  matches_required_tm <- if (!is.na(critical_n_tm)) {
+    tm_df$match_index[which(tm_df$sims == critical_n_tm)[1]]
+  } else NA_integer_
   
-  lower_bound <- max(0, true_prob - width/2)
-  upper_bound <- min(1, true_prob + width/2)
-  
-  # Convergence calculation
-  get_convergence <- function(df) {
-    df <- df %>% arrange(sims)
-    in_band <- df$pmo >= lower_bound & df$pmo <= upper_bound
-    cum_consistent <- rev(cumall(rev(in_band)))
-    idx <- which(cum_consistent)[1]
-    if (!is.na(idx)) df$sims[idx] else NA
+  # For a very low analytic PMO, put labels above the trajectories
+  # Overrides can be specified per plot.
+  narrow_panel <- PMO_PROFILES[[profile]]$width < 90 / 25.4
+  if (is.null(annotation_y)) {
+    annotation_y <- if (analytic_prob < 0.35) {
+      if (narrow_panel) c(ML = 0.72, TM = 0.40) else c(ML = 0.67, TM = 0.42)
+    } else {
+      if (narrow_panel) c(ML = 0.58, TM = 0.23) else c(ML = 0.52, TM = 0.27)
+    }
+  }
+  if (!all(c("ML", "TM") %in% names(annotation_y))) {
+    stop("annotation_y must be a named vector, e.g. c(ML=0.46, TM=0.32).")
+  }
+  # Wrap long labels in narrower panels so ordinary scale padding is enough.
+  annotation_label <- function(label) {
+    if (!narrow_panel) return(label)
+    lines <- strsplit(label, "\n", fixed = TRUE)[[1]]
+    paste(unlist(lapply(lines, strwrap, width = 16)), collapse = "\n")
   }
   
-  critical_n_ml <- get_convergence(ml_df)
-  critical_n_tm <- get_convergence(tm_df)
+  # Draw each step curve as several short PDF paths. The overlapped
+  # endpoints make the segments visually continuous in Illustrator.
+  # Limit displayed ML values only; retain the full ml_df for convergence statistics.
+  ml_draw <- chunk_step_path(ml_df[sims <= 1e6])
+  tm_end <- min(last_n, 1e6)
+  tm_plot <- tm_df[sims <= tm_end]
+  if (nrow(tm_plot) && tail(tm_plot$sims, 1) < tm_end) {
+    endpoint <- copy(tail(tm_plot, 1))
+    endpoint$sims <- tm_end
+    tm_plot <- rbind(tm_plot, endpoint)
+  }
+  tm_draw <- chunk_step_path(tm_plot)
   
-  matches_required_tm <- tm_df %>%
-    filter(sims == critical_n_tm) %>%
-    pull(match_index)
+  title <- NULL
+  tag <- NULL
+  if (!is.null(panel_label)) {
+    label <- as.character(panel_label)
+    if (nzchar(label)) {
+      if (!grepl("^\\(", label)) label <- paste0("(", label, ")")
+      title <- sequence_string(target)
+      tag <- label
+    }
+  }
   
-  # Combine for plotting
-  all_df <- bind_rows(
-    ml_df %>% select(sims, pmo, method),
-    tm_df %>% select(sims, pmo, method)
-  )
-  
-  # Plot
-  p <- ggplot(all_df, aes(x = sims, y = pmo, colour = method)) +
-    
-    annotate("rect",
-             xmin = min(all_df$sims),
-             xmax = max(all_df$sims),
-             ymin = lower_bound,
-             ymax = upper_bound,
-             fill = "#ec4d53",
-             alpha = 0.25) +
-    
-    geom_hline(yintercept = true_prob,
-               linetype = "dashed",
-               colour = "#ec4d53",
-               linewidth = 1) +
-    
-    geom_vline(xintercept = critical_n_ml,
-               linetype = "dotted",
-               colour = "#4daf4a",
-               linewidth = 0.9) +
-    
-    geom_vline(xintercept = critical_n_tm,
-               linetype = "dotted",
-               colour = "#377eb8",
-               linewidth = 0.9) +
-    
-    geom_step(linewidth = 1.2) +
-    
+  p <- ggplot() +
+    annotate("rect", xmin = 1e-3, xmax = 1e6,
+             ymin = lower_bound, ymax = upper_bound,
+             fill = PMO_COLOURS[["Analytic"]], alpha = 0.25) +
+    annotate("segment", x = 1e-3, xend = 1e6,
+             y = analytic_prob, yend = analytic_prob, linetype = "dashed",
+             colour = PMO_COLOURS[["Analytic"]], linewidth = 0.75) +
+    geom_convergence_step(data = tm_draw,
+                          aes(x = sims, y = pmo, group = path_chunk),
+                          colour = PMO_COLOURS[["TM"]],
+                          linewidth = 0.8, alpha = 0.70, direction = "hv") +
+    geom_convergence_step(data = ml_draw,
+                          aes(x = sims, y = pmo, group = path_chunk),
+                          colour = PMO_COLOURS[["ML"]],
+                          linewidth = 0.8, alpha = 0.74, direction = "hv") +
     scale_x_log10(
       breaks = 10^(0:6),
-      labels = scales::comma
+      labels = scales::label_log(base = 10),
+      minor_breaks = NULL
     ) +
-    
-    scale_y_continuous(limits = c(0, 1.05),
-                       labels = function(x)
-                         formatC(x, format = "fg", digits = 2)) +
-    
-    scale_colour_manual(values = c(
-      "ML" = "#4daf4a",
-      "TM" = "#377eb8"
-    )) +
-    
-    labs(
-      x = "Number of simulations (log scale)",
-      y = "PMO"
+    scale_y_continuous(
+      limits = c(0, 1.05),
+      breaks = seq(0, 1, 0.25),
+      labels = c("0", "0.25", "0.5", "0.75", "1")
     ) +
-    
-    theme_minimal(base_size = 7) +
-    theme(
-      legend.position = "none",
-      axis.title = element_text(size = 7),
-      axis.text  = element_text(size = 6)
-    )
+    labs(title = title, tag = tag,
+         x = expression("Training dataset size (" * italic(S) * ")"), y = "PMO") +
+    coord_cartesian(xlim = c(1, 1e6), clip = "on") +
+    theme_figure(font_family)
+  p <- inline_figure_title(p)
   
-  # Add annotation text
-  if (!is.na(critical_n_ml)) {
-    p <- p + annotate("text",
-                      x = critical_n_ml,
-                      y = 0.45,
-                      label = paste0(format(critical_n_ml, big.mark=","), " simulations"),
-                      colour = "#4daf4a",
-                      hjust = -0.05,
-                      size = 2)
-  }
-  
+  # Coloured dashed vertical convergence thresholds
   if (!is.na(critical_n_tm)) {
-    p <- p + annotate("text",
-                      x = critical_n_tm,
-                      y = 0.35,
-                      label = paste0(format(critical_n_tm, big.mark=","), 
-                                     " simulations,\n",
-                                     format(matches_required_tm, big.mark=","), " matches"),
-                      colour = "#377eb8",
-                      hjust = -0.05,
-                      size = 2)
+    p <- p + geom_vline(xintercept = critical_n_tm,
+                        linetype = "44", colour = PMO_COLOURS[["TM"]],
+                        linewidth = 0.68)
+  }
+  if (!is.na(critical_n_ml)) {
+    p <- p + geom_vline(xintercept = critical_n_ml,
+                        linetype = "48", colour = PMO_COLOURS[["ML"]],
+                        linewidth = 0.68)
   }
   
-  # Print convergence info
-  cat("\nSequence:", paste(target, collapse = ", "), "\n")
+  if (!is.na(critical_n_ml)) {
+    a <- annotation_position(critical_n_ml, side = annotation_side[["ML"]])
+    p <- p + annotate(
+      "text", x = a$x, y = annotation_y[["ML"]], hjust = a$hjust,
+      label = sprintf('italic(S) == "%s"', format_pmo_n(critical_n_ml)), parse = TRUE,
+      colour = PMO_COLOURS[["ML"]],
+      family = font_family,
+      size = pt_to_mm(FIGURE_STYLE$annotation_pt), lineheight = 0.9
+    )
+  }
+  if (!is.na(critical_n_tm)) {
+    a <- annotation_position(critical_n_tm, side = annotation_side[["TM"]])
+    p <- p + annotate(
+      "text", x = a$x, y = annotation_y[["TM"]], hjust = a$hjust,
+      label = sprintf('italic(S) == "%s"', format_pmo_n(critical_n_tm)),
+      parse = TRUE, vjust = 0,
+      colour = PMO_COLOURS[["TM"]],
+      family = font_family,
+      size = pt_to_mm(FIGURE_STYLE$annotation_pt), lineheight = 0.9
+    ) + annotate(
+      "text", x = a$x, y = annotation_y[["TM"]], hjust = a$hjust, vjust = 1,
+      label = annotation_label(paste(
+        format_pmo_n(matches_required_tm),
+        if (matches_required_tm == 1) "match" else "matches"
+      )),
+      colour = PMO_COLOURS[["TM"]], family = font_family,
+      size = pt_to_mm(FIGURE_STYLE$annotation_pt), lineheight = 0.9
+    )
+  }
+  
+  cat("\nSequence:", sequence_string(target), "\n")
+  cat("Analytic PMO:", sprintf("%.5f", analytic_prob), "\n")
   cat("ML converged at:", critical_n_ml, "simulations\n")
   cat("TM converged at:", critical_n_tm, "simulations\n")
   cat("TM matches required:", matches_required_tm, "\n\n")
   
-  return(p)
+  # Also retain computed values for checking between re-runs.
+  attr(p, "convergence_summary") <- list(
+    target = target,
+    analytic_pmo = analytic_prob,
+    tolerance = c(lower_bound, upper_bound),
+    ml_n = critical_n_ml,
+    tm_n = critical_n_tm,
+    tm_matches = matches_required_tm
+  )
+  p
 }
-
-# example
-
-master_dt <- readRDS("training_data/training_data_pointmass_I5_1mil.rds")
-ml_df_external <- read.csv("merged_ml_pmo_3_weeks.csv")
-
-p1 <- plot_convergence(
-  c(1,2,0),
-  master_dt = master_dt,
-  width = 0.1,
-  merged_dir = "training_convergence"
-)
-p1
