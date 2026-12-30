@@ -2,11 +2,11 @@
 
 library(data.table)
 
-# Load serial interval
 w <- readRDS("data/serial_interval_weights.rds")
 
 # Major outbreak probability given R
-compute_major_outbreak_prob <- function(R, I, w, tol = 1e-10, max_iter = 1000) {
+compute_major_outbreak_prob <- function(R, I, w, tol = 1e-12, max_iter = 1000) {
+  if (R <= 1) return(0)
   I <- as.numeric(I)
   T <- length(I)
   
@@ -16,16 +16,15 @@ compute_major_outbreak_prob <- function(R, I, w, tol = 1e-10, max_iter = 1000) {
     w <- numeric(0)
   }
   
-  q_old <- 0.5
-  q_new <- q_old
-  
-  for (i in seq_len(max_iter)) {
-    q_new <- exp(R * (q_old - 1))
-    if (abs(q_new - q_old) < tol) break
-    q_old <- q_new
-  }
-  
-  q <- q_new
+  # For R > 1, solve p = 1 - exp(-R * p) for the positive survival probability p.
+  # Use expm1() for numerical accuracy when p is close to zero
+  survival <- uniroot(
+    function(p) -expm1(-R * p) - p,
+    interval = c(.Machine$double.eps, 1),
+    tol = tol,
+    maxiter = max_iter
+  )$root
+  q <- 1 - survival
   
   prob_no_outbreak <- 1
   
@@ -42,7 +41,6 @@ compute_major_outbreak_prob <- function(R, I, w, tol = 1e-10, max_iter = 1000) {
   1 - prob_no_outbreak
 }
 
-# Likelihood function
 compute_likelihood <- function(R, I, w) {
   I <- as.numeric(I)
   T <- length(I)
@@ -68,7 +66,6 @@ compute_likelihood <- function(R, I, w) {
   likelihood
 }
 
-# Prior on R
 prior_R <- function(L = 0, U = 10) {
   list(
     pdf = function(R) ifelse(R >= L & R <= U, 1 / (U - L), 0),
@@ -81,7 +78,17 @@ posterior_R <- function(R, I, w, prior) {
   compute_likelihood(R, I, w) * prior$pdf(R)
 }
 
-# Full analytic major outbreak probability
+# Split integration at R = 1, where the conditional PMO starts to become positive
+integrate_R <- function(f, lower, upper, ...) {
+  bounds <- sort(unique(c(lower, upper, if (lower < 1 && upper > 1) 1)))
+  pieces <- lapply(seq_len(length(bounds) - 1L), function(i)
+    integrate(f, lower = bounds[i], upper = bounds[i + 1L], ...))
+  list(value = sum(vapply(pieces, function(x) x$value, numeric(1))),
+       abs.error = sum(vapply(pieces, function(x) x$abs.error, numeric(1))),
+       subdivisions = sum(vapply(pieces, function(x) x$subdivisions, numeric(1))))
+}
+
+# Average the conditional PMO over the posterior distribution of R
 compute_analytic_outbreak_prob <- function(I, w, prior) {
   I <- as.numeric(I)
   stopifnot(length(w) >= length(I) - 1)
@@ -104,90 +111,28 @@ compute_analytic_outbreak_prob <- function(I, w, prior) {
     posterior_R(R, I, w_use, prior)
   })
   
-  norm_constant <- integrate(
+  norm_constant <- integrate_R(
     normaliser,
     lower = a,
     upper = b,
-    rel.tol = 1e-6
+    rel.tol = 1e-10,
+    abs.tol = 0,
+    subdivisions = 1000L
   )$value
   
-  result <- integrate(
+  result <- integrate_R(
     integrand,
     lower = a,
     upper = b,
-    rel.tol = 1e-6
+    rel.tol = 1e-10,
+    abs.tol = 0,
+    subdivisions = 1000L
   )$value / norm_constant
   
   result
 }
 
-# example use
-# 
-# compute_analytic_outbreak_prob(I = c(1,2,0),
+# example: compute_analytic_outbreak_prob(I = c(1,2,0),
 #                                w = w,
 #                                prior = prior_R(0,10))
 
-# ----------------------------------------
-
-# For downstream underreporting analysis
-# Compute the analytic PMO over the full grid of candidate latent incidence sequences
-
-generate_candidate_sequences <- function(Y, buffer, I1 = NULL, fix_I1 = FALSE) {
-  T <- length(Y)
-  I_ranges <- vector("list", T)
-  
-  for (t in seq_len(T)) {
-    I_ranges[[t]] <- Y[t]:(Y[t] + buffer)
-  }
-  
-  # e.g. when prior on I_1 is a point mass with P(I_1=1)=1
-  if (fix_I1) {
-    if (is.null(I1)) stop("If fix_I1 = TRUE, provide I1.")
-    I_ranges[[1]] <- I1
-  }
-  
-  grid <- expand.grid(I_ranges)
-  colnames(grid) <- paste0("I", seq_len(T))
-  grid
-}
-
-# Settings (example for 3 weeks of incidence data)
-Y_obs <- c(1, 0, 0)
-buffer <- 25
-
-prior_lower <- 0
-prior_upper <- 10
-
-out_dir <- "pmo_outputs"
-out_file_csv <- file.path(out_dir, "analytic_pmo_3_weeks.csv")
-
-dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-
-# Build candidate grid
-grid <- as.data.table(
-  generate_candidate_sequences(
-    Y = Y_obs,
-    buffer = buffer,
-    I1 = NULL, 
-    fix_I1 = FALSE
-  )
-)
-
-cat("Candidate sequences:", nrow(grid), "\n")
-
-prior <- prior_R(prior_lower, prior_upper)
-
-grid[, PMO_analytic := apply(.SD, 1, function(Iseq) {
-  compute_analytic_outbreak_prob(
-    I = as.numeric(Iseq),
-    w = w,
-    prior = prior
-  )
-}), .SDcols = c("I1", "I2", "I3")]
-
-
-# Save
-fwrite(grid, out_file_csv)
-
-cat("Saved analytic PMO grid to:\n")
-cat(" -", out_file_csv, "\n")
