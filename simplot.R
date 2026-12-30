@@ -1,12 +1,12 @@
-library(dplyr)
-library(ggplot2)
+source("figure_style.R")
 
 # Parameters
 set.seed(42)
 T <- 200  # Total time steps
 w <- readRDS("data/serial_interval_weights.rds")
 S <- length(w)
-n_plot <- 450    
+stopifnot(S == 10L)
+n_plot <- 300L
 threshold <- 100    # Outbreak threshold
 
 # Storage
@@ -30,66 +30,52 @@ for (sim in 1:n_plot) {
   outbreak_flag[sim] <- as.integer(sum(I) >= threshold)
 }
 
-# Convert to long format for ggplot
-df <- as.data.frame(sim_mat)
-df$sim_id <- 1:nrow(sim_mat)
-df$outbreak <- factor(outbreak_flag)
-df$outbreak <- factor(outbreak_flag, levels = c(1, 0), labels = c("Yes", "No"))
-df_long <- reshape2::melt(df, id.vars = c("sim_id", "outbreak"))
-df_long$time <- as.integer(gsub("V", "", df_long$variable))
+totals <- rowSums(sim_mat)
+stopifnot(all(is.finite(totals)), all(outbreak_flag == (totals >= threshold)))
+pmo <- mean(outbreak_flag)
+colours <- c("No" = "#00A88A", "Yes" = "#F36F5B")
+width_mm <- FIGURE_STYLE$wide_width_mm
+height_mm <- 72  # Extra room for the rotated bin labels and vertical axis titles.
+annotation_pt <- FIGURE_STYLE$annotation_pt
 
-df_long <- df_long %>%
-  group_by(sim_id) %>%
-  arrange(time) %>%
-  mutate(tot_cases = cumsum(value)) %>%
-  ungroup()
-
-# Plot cumulative epidemic trajectories
-ggplot(df_long, aes(x = time, y = tot_cases, group = sim_id, colour = outbreak)) +
-  geom_line(alpha = 0.5, linewidth = 0.4) +
-  coord_cartesian(ylim = c(0, 200), xlim = c(0, 100)) +
-  labs(
-    #title = "Simulated Epidemic Trajectories (Cumulative Cases)",
-    x = "Time (weeks)",
-    y = "Cumulative cases",
-    colour = "Major outbreak?"
-  ) +
-  scale_colour_manual(values = c("No" = "#00a88a", "Yes" = "#f36f5b")) +
-  theme_minimal()+
-  theme(axis.title  = element_text(size = 8),
-        axis.text   = element_text(size = 6),
-        legend.position = "none")
-
-# Calculate total infections per simulation
-total_infections <- rowSums(sim_mat)
-
-bins <- cut(
-  total_infections,
-  breaks = c(seq(0, 100, by = 10), Inf),
-  right = FALSE,
-  labels = c(
-    "0-9", "10-19", "20-29", "30-39", "40-49",
-    "50-59", "60-69", "70-79", "80-89", "90-99",
-    "100+"
-  )
+cumulative <- t(apply(sim_mat, 1, cumsum))
+trajectories <- data.frame(
+  sim_id = rep(seq_len(n_plot), each = T),
+  week = rep(seq_len(T), times = n_plot),
+  cases = as.vector(t(cumulative)),
+  major = rep(ifelse(outbreak_flag == 1, "Yes", "No"), each = T)
 )
+panel_a <- ggplot(trajectories, aes(week, cases, group = sim_id, colour = major)) +
+  geom_line(aes(alpha = major), linewidth = 0.4) +
+  scale_alpha_manual(values = c("Yes" = 0.25, "No" = 0.35), guide = "none") +
+  geom_hline(yintercept = threshold, colour = "grey25", linetype = "dashed", linewidth = 0.45) +
+  annotate("text", x = 103, y = threshold + 4, label = "Major outbreak\nthreshold",
+           hjust = 1, vjust = 0, lineheight = 1, family = FIGURE_STYLE$font_family,
+           size = annotation_pt, size.unit = "pt") +
+  scale_colour_manual(values = colours) +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 200)) +
+  labs(tag = "(a)", x = "Time (weeks)", y = "Cumulative cases") +
+  theme_figure()
 
-# Binned plot - final outbreak sizes
-df_bins <- data.frame(Bin = bins)
-summary_df <- df_bins %>%
-  group_by(Bin) %>%
-  summarise(Count = n()
-  )
+lower <- seq(0, threshold - 1, by = 10)
+bin_labels <- c(paste0(lower, "\u2013", c(lower[-1], threshold) - 1), paste0("\u2265", threshold))
+bins <- cut(totals, breaks = c(lower, threshold, Inf), right = FALSE, labels = bin_labels)
+counts <- as.data.frame(table(bins), responseName = "count")
+counts$major <- ifelse(counts$bins == tail(bin_labels, 1), "Yes", "No")
+major_count <- tail(counts$count, 1)
+stopifnot(sum(counts$count) == n_plot, major_count == sum(outbreak_flag))
+panel_b <- ggplot(counts, aes(bins, count)) +
+  geom_col(aes(fill = major), width = 1) +
+  scale_fill_manual(values = colours) +
+  annotate("label", x = length(bin_labels) - 0.65, y = 0.86 * major_count,
+           label = sprintf("PMO \u2248 %.2f", pmo), hjust = 1,
+           family = FIGURE_STYLE$font_family, size = annotation_pt, size.unit = "pt",
+           colour = colours[["Yes"]], fill = "white", text.colour = "#61151C",
+           linewidth = 0.35, label.padding = grid::unit(0.15, "lines")) +
+  labs(tag = "(b)", x = "Total number of cases", y = "Number of outbreaks") +
+  theme_figure() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1))
 
-# Plot
-ggplot(summary_df, aes(x = Bin, y = Count)) +
-  geom_bar(stat = "identity", fill = "#00a88a", width = 1) +
-  scale_x_discrete(drop = FALSE) +
-  labs(
-    x = "Total number of cases",
-    y = "Number of outbreaks"
-  ) +
-  theme_minimal(base_size = 14) +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1),
-        axis.title = element_text(size = 8),
-        axis.text  = element_text(size = 6))
+figure <- patchwork::wrap_plots(inline_figure_title(panel_a), inline_figure_title(panel_b), nrow = 1)
+if (interactive()) print(figure)
+save_figure(figure, "figures/fig1.pdf", width_mm, height_mm)
