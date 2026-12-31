@@ -11,7 +11,7 @@ source("compute_analytic_pmo.R")
 prior <- prior_R(L = 0, U = 10)
 
 w <- read.csv(
-  "data/serial_interval_weights.csv"
+  "plot_inputs/serial_interval_weights.csv"
 )$original
 
 w <- as.numeric(w)
@@ -214,5 +214,8 @@ saveRDS(
   summary_dt,
   file.path(output_dir, "fixed_R0_pmo_summary.rds")
 )
+
+dir.create("plot_inputs/fixed_r0", showWarnings = FALSE, recursive = TRUE)
+fwrite(summary_dt, "plot_inputs/fixed_r0/pmo_summary.csv")
 
 cat("\nPMO calculations completed.\n")

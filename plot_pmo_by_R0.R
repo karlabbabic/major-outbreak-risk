@@ -1,14 +1,14 @@
 library(data.table)
 source("figure_style.R")
 
-input_file <- "data/fixed_R0_pmo_summary.rds"
+input_file <- "plot_inputs/fixed_r0/pmo_summary.csv"
 out_dir <- "figures/pmo_by_R0"
 width_mm <- 100
 height_mm <- 147
 R_colours <- c("0.8" = "#1693D2", "1.2" = "#FF6017", "1.5" = "#CC79A7",
                "2" = "#009E73", "3" = "#45499D")
 
-summary_dt <- as.data.table(readRDS(input_file))
+summary_dt <- fread(input_file)
 required <- c("R_true", "T", "n", "mean_pmo", "brier_est", "brier_true")
 if (!all(required %in% names(summary_dt))) {
   stop("Summary must contain: ", paste(required, collapse = ", "))
