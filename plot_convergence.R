@@ -6,6 +6,7 @@ library(data.table)
 library(scales)
 
 source("figure_style.R")
+source("calculate_tm_convergence.R")
 source("compute_analytic_pmo.R")
 
 PMO_PROFILES <- list(
@@ -30,33 +31,33 @@ sequence_string <- function(target) {
   paste0("{", paste(target, collapse = ","), "}")
 }
 
-get_running_outbreak_prop <- function(dt, sequence_list) {
-  dt <- as.data.table(dt)
-  required <- c(names(sequence_list), "outcome_bin")
-  missing <- setdiff(required, names(dt))
-  if (length(missing)) {
-    stop("Missing master_dt columns: ", paste(missing, collapse = ", "))
+read_tm_convergence <- function(path, max_simulations) {
+  if (!file.exists(path)) stop("Missing saved TM curve: ", path)
+  curve <- fread(path)
+  required <- c("n_train", "n_matches", "n_major", "pmo_tm")
+  if (!all(required %in% names(curve)) || !nrow(curve)) {
+    stop("Incomplete TM convergence CSV: ", path)
   }
-  
-  match_condition <- rep(TRUE, nrow(dt))
-  for (var in names(sequence_list)) {
-    match_condition <- match_condition &
-      !is.na(dt[[var]]) & dt[[var]] == sequence_list[[var]]
+  steps <- diff(c(0, curve$n_matches))
+  majors <- diff(c(0, curve$n_major))
+  if (anyNA(curve[, ..required]) || any(curve$n_train < curve$n_matches) ||
+      any(diff(curve$n_train) <= 0) || curve$n_matches[1] != 1 ||
+      any(head(steps, -1L) != 1) || !tail(steps, 1L) %in% 0:1 ||
+      any(!majors %in% 0:1 | majors > steps) ||
+      any(abs(curve$pmo_tm - curve$n_major / curve$n_matches) > 1e-14)) {
+    stop("Inconsistent TM counts or estimates in ", path)
   }
-  matched_rows <- which(match_condition)
-  if (!length(matched_rows)) {
-    return(data.table(master_row = integer(),
-                      match_index = integer(),
-                      prop_major_outbreak = numeric()))
+  # Integer counts recover the exact ratio despite decimal rounding in CSV.
+  curve[, pmo_tm := n_major / n_matches]
+  last_n <- min(max_simulations, tail(curve$n_train, 1L))
+  curve <- curve[n_train <= last_n]
+  if (!nrow(curve)) stop("No exact TM matches within the simulation limit.")
+  if (tail(curve$n_train, 1L) < last_n) {
+    endpoint <- copy(tail(curve, 1L))
+    endpoint$n_train <- as.integer(last_n)
+    curve <- rbind(curve, endpoint)
   }
-  outcomes <- dt$outcome_bin[matched_rows]
-  if (anyNA(outcomes)) stop("Missing outcome_bin among matched rows.")
-  
-  data.table(
-    master_row = matched_rows,
-    match_index = seq_along(matched_rows),
-    prop_major_outbreak = cumsum(outcomes == 1) / seq_along(outcomes)
-  )
+  curve
 }
 
 get_convergence_n <- function(df, lower_bound, upper_bound) {
@@ -135,7 +136,7 @@ chunk_step_path <- function(df, chunk_rows = 3000L) {
 }
 
 plot_convergence <- function(target,
-                             master_dt,
+                             master_dt = NULL,
                              width = 0.1,
                              panel_label = NULL,
                              merged_dir = ".",
@@ -143,11 +144,12 @@ plot_convergence <- function(target,
                              ml_file = NULL,
                              annotation_y = NULL,
                              font_family = FIGURE_STYLE$font_family,
-                             w_file = "data/serial_interval_weights.rds",
+                             w_file = "plot_inputs/serial_interval_weights.csv",
                              analytic_prob = NULL,
                              prior_min = 0,
                              prior_max = 10,
-                             annotation_side = list()) {
+                             annotation_side = list(),
+                             max_simulations = Inf) {
   
   profile <- match.arg(profile)
   target <- as.integer(target)
@@ -164,7 +166,7 @@ plot_convergence <- function(target,
   if (is.null(ml_file)) {
     ml_file <- file.path(
       merged_dir,
-      paste0("new_merged_pmo_", paste0(col_names, collapse = ""), ".csv")
+      sprintf("ml_pmo_by_training_size_%d_weeks.csv", length(target))
     )
   }
   if (!file.exists(ml_file)) {
@@ -195,25 +197,29 @@ plot_convergence <- function(target,
     stop("Multiple ML estimates found at the same n_train. ",
          "Filter to one classifier/seed before plotting.")
   }
-  master_dt <- as.data.table(master_dt)
-  sequence_list <- setNames(as.list(target), col_names)
-  tm_running <- get_running_outbreak_prop(master_dt, sequence_list)
-  if (!nrow(tm_running)) {
-    stop("No exact TM matches for ", sequence_string(target), ".")
+  # Figure 4 assesses both methods over the same range of simulation counts.
+  if (length(max_simulations) != 1L || !is.numeric(max_simulations) ||
+      is.na(max_simulations) || max_simulations < 1 ||
+      max_simulations != floor(max_simulations)) {
+    stop("max_simulations must be a positive integer or Inf.")
   }
-  tm_df <- tm_running[, .(sims = as.numeric(master_row),
-                          pmo = prop_major_outbreak,
-                          match_index = match_index)]
-  last_n <- nrow(master_dt)
-  if (tm_df$sims[nrow(tm_df)] < last_n) {
-    tm_df <- rbind(tm_df, data.table(
-      sims = as.numeric(last_n),
-      pmo = tm_df$pmo[nrow(tm_df)],
-      match_index = tm_df$match_index[nrow(tm_df)]
-    ))
+  if (is.finite(max_simulations)) {
+    ml_df <- ml_df[sims <= max_simulations]
+    if (!nrow(ml_df)) stop("No saved ML estimates within the simulation limit.")
   }
+  if (is.null(master_dt)) {
+    tm_curve <- read_tm_convergence(tm_convergence_file(merged_dir, target), max_simulations)
+  } else {
+    tm_curve <- tm_convergence_from_simulations(master_dt, target, max_simulations)
+  }
+  tm_df <- tm_curve[, .(sims = as.numeric(n_train), pmo = pmo_tm, match_index = n_matches)]
+  last_n <- tail(tm_df$sims, 1L)
   if (is.null(analytic_prob)) {
-    w <- readRDS(w_file)
+    w <- if (tolower(tools::file_ext(w_file)) == "rds") {
+      readRDS(w_file)  # Explicit legacy w_file argument.
+    } else {
+      read.csv(w_file)$original
+    }
     analytic_prob <- compute_analytic_outbreak_prob(
       I = target, w = w, prior = prior_R(prior_min, prior_max)
     )
@@ -291,8 +297,8 @@ plot_convergence <- function(target,
                           colour = PMO_COLOURS[["ML"]],
                           linewidth = 0.8, alpha = 0.74, direction = "hv") +
     scale_x_log10(
-      breaks = 10^(0:6),
-      labels = scales::label_log(base = 10),
+      breaks = 10^c(0, 2, 4, 6),
+      labels = format_pmo_n,
       minor_breaks = NULL
     ) +
     scale_y_continuous(
@@ -303,7 +309,9 @@ plot_convergence <- function(target,
     labs(title = title, tag = tag,
          x = expression("Training dataset size (" * italic(S) * ")"), y = "PMO") +
     coord_cartesian(xlim = c(1, 1e6), clip = "on") +
-    theme_figure(font_family)
+    theme_figure(font_family) +
+    # Leave room for the final decimal tick label at the panel edge.
+    theme(plot.margin = margin(5.5, 14, 5.5, 5.5, unit = "pt"))
   p <- inline_figure_title(p)
   
   # Coloured dashed vertical convergence thresholds

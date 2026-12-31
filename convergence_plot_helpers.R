@@ -1,5 +1,31 @@
-# Shared helpers for the two four-panel convergence runners.
-# Plot styling and convergence calculations remain in the existing files.
+# Locate the ML curves and the matching simulation dataset used for TM.
+# Panels that share one simulation dataset can be resolved together.
+convergence_plot_inputs <- function(output_root, model_ids, saved_dirs, saved_master) {
+  if (is.null(output_root)) {
+    return(list(dirs = rep_len(saved_dirs, length(model_ids)), master = saved_master))
+  }
+
+  dirs <- file.path(output_root, model_ids)
+  records <- lapply(seq_along(dirs), function(i) {
+    path <- file.path(dirs[i], "run_info.rds")
+    if (!file.exists(path)) stop("Missing convergence training record: ", path)
+    record <- readRDS(path)$settings
+    if (!identical(record$model_id, model_ids[i])) stop("Wrong model in ", path)
+    record
+  })
+  hashes <- unique(vapply(records, `[[`, character(1), "master_md5"))
+  if (length(hashes) != 1L) stop("These panels were trained on different datasets.")
+
+  # If the training dataset has moved (e.g., from the cluster to a laptop),
+  # use the local copy only if its checksum matches the training record.
+  paths <- unique(c(vapply(records, `[[`, character(1), "master_file"), saved_master))
+  for (path in paths[file.exists(paths)]) {
+    if (identical(unname(tools::md5sum(path)), unname(hashes))) {
+      return(list(dirs = dirs, master = path))
+    }
+  }
+  stop("Cannot locate the matching TM simulation dataset for ", paste(model_ids, collapse = ", "))
+}
 
 load_convergence_plotter <- function() {
   file <- "plot_convergence.R"

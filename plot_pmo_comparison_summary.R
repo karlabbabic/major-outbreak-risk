@@ -8,12 +8,12 @@ library(ggplot2)
 source("figure_style.R")
 source("compute_analytic_pmo.R")
 
-w <- read.csv("data/serial_interval_weights.csv")$original
+w <- read.csv("plot_inputs/serial_interval_weights.csv")$original
 
 font_family <- FIGURE_STYLE$font_family
 
 prior <- prior_R(0, 10)
-out_dir <- "pmo_outputs/uniform_0_10_2mil"
+out_dir <- "plot_inputs/baseline"
 
 ml <- fread(file.path(out_dir, "ml_pmo_3_weeks.csv"))
 tm <- fread(file.path(out_dir, "tm_pmo_3_weeks.csv"))

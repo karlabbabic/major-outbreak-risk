@@ -1,11 +1,13 @@
 # Run from the major-outbreak-risk RStudio project root:
 # source("run_convergence_stack.R")
 # Reads existing results only. Exports figures/convergence_stack.pdf.
+source("convergence_plot_helpers.R", local = TRUE)
 
 make_convergence_stack <- function(
     output_file = "figures/convergence_stack.pdf",
-    master_file = "data/training_data_2mil_uniform_0_10.rds",
-    merged_dir = "results/convergence_main") {
+    master_file = "data/training_data_baseline_seed_123.rds",
+    merged_dir = "plot_inputs/baseline",
+    output_root = getOption("pmo.convergence_output_root")) {
   if (!file.exists("plot_convergence.R")) {
     stop("Run this script from the major-outbreak-risk project root.")
   }
@@ -20,15 +22,16 @@ make_convergence_stack <- function(
   convergence <- plot_environment()
   base::source("plot_convergence.R", local = convergence)
 
-  master_dt <- readRDS(master_file)
+  inputs <- convergence_plot_inputs(output_root, "main_3_weeks", merged_dir, master_file)
+  master_dt <- if (!is.null(output_root) || !missing(master_file)) readRDS(inputs$master)
   p_a <- convergence$plot_convergence(
     c(1, 2, 0), master_dt, panel_label = "a", profile = "stacked",
-    merged_dir = merged_dir,
+    merged_dir = inputs$dirs, max_simulations = 1000000L,
     annotation_y = NULL  # For example: c(ML = 0.65, TM = 0.45)
   )
   p_b <- convergence$plot_convergence(
     c(1, 0, 0), master_dt, panel_label = "b", profile = "stacked",
-    merged_dir = merged_dir,
+    merged_dir = inputs$dirs, max_simulations = 1000000L,
     annotation_y = NULL  # For example: c(ML = 0.65, TM = 0.45)
   )
 

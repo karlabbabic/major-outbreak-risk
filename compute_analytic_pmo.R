@@ -2,7 +2,7 @@
 
 library(data.table)
 
-w <- readRDS("data/serial_interval_weights.rds")
+w <- read.csv("plot_inputs/serial_interval_weights.csv")$original
 
 # Major outbreak probability given R
 compute_major_outbreak_prob <- function(R, I, w, tol = 1e-12, max_iter = 1000) {
