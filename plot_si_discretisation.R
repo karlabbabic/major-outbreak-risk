@@ -5,13 +5,13 @@ out_dir <- "figures/serial_interval_discretisation"
 scenarios <- data.table(
   weight_column = c("original", "direct_binning"),
   label = c("Original", "Direct binning"),
-  folder = c("uniform_0_10_2mil", "uniform_0_10_si_direct_binning_2mil")
+  folder = c("plot_inputs/baseline", "plot_inputs/serial_interval_discretisation/direct_binning_2mil")
 )
 discretisation_colours <- c("Original" = "#1693D2", "Direct binning" = "#FF6017")
 Ys <- list(c(1, 2, 0), c(1, 0, 0), c(1, 2, 1), c(1, 4, 3),
            c(1, 3, 1), c(1, 2, 3), c(1, 0, 1), c(1, 3, 2))
 
-weights <- fread("data/serial_interval_weights.csv")
+weights <- fread("plot_inputs/serial_interval_weights.csv")
 needed <- c("week", scenarios$weight_column)
 if (!all(needed %in% names(weights))) {
   stop("Weights CSV must contain: ", paste(needed, collapse = ", "))
@@ -25,7 +25,7 @@ for (column in scenarios$weight_column) {
 results <- rbindlist(lapply(seq_len(nrow(scenarios)), function(i) {
   df <- build_pmo_summary(
     Ys, w = weights[[scenarios$weight_column[i]]],
-    pmo_dir = file.path("pmo_outputs", scenarios$folder[i]), prior = prior_R(0, 10)
+    pmo_dir = scenarios$folder[i], prior = prior_R(0, 10)
   )
   df[, Discretisation := scenarios$label[i]]
   df
