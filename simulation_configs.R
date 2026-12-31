@@ -37,7 +37,7 @@ simulation_configs <- list(
   gamma_5_5 = simulation_config("training_data_2mil_gamma_5_5.rds", draw_R0 = gamma_5_5_R0),
   gamma_2_1 = simulation_config("training_data_2mil_gamma_2_1.rds", draw_R0 = gamma_2_1_R0),
   
-  # Alternative columns of data/serial_interval_weights.csv (Figures S3 and S4)
+  # Alternative columns of plot_inputs/serial_interval_weights.csv (Figures S3 and S4)
   si_08 = simulation_config("training_data_2mil_si_08.rds", weights = "w_08"),
   si_12 = simulation_config("training_data_2mil_si_12.rds", weights = "w_12"),
   si_binned = simulation_config("training_data_2mil_si_binned.rds", weights = "direct_binning"),
@@ -50,11 +50,12 @@ simulation_configs <- list(
   pois_3 = simulation_config("training_data_pois_3.rds",
                              lambda_I1 = 3),
   
-  # Figure S5 uses simulate_shared_dataset(): draw all R0 values, continue the
+  # Figure S5: draw all R0 values, continue the
   # same RNG stream and label each trajectory at all ten cumulative thresholds.
-  shared_thresholds = simulation_config("shared_thresholds.rds",
+  # An active outbreak adds at least one case every 10 weeks, so 500 * 10 weeks suffices.
+  outbreak_thresholds = simulation_config("outbreak_thresholds.rds",
                                         thresholds = seq(50L, 500L, by = 50L),
-                                        max_time = 5003L, reseed_before_outbreaks = FALSE),
+                                        max_time = 5000L, reseed_before_outbreaks = FALSE),
   
   # Fixed-R0 evaluation (Figure S6): 10,000 outbreaks per value, in this order.
   # Set the seed once and carry the RNG stream across all five groups.

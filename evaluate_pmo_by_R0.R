@@ -1,7 +1,7 @@
 # Called by refresh_analytic_caches.R; uses the corrected shared analytic helper.
 library(data.table)
 
-input_file <- "data/fixed_R0_10k_each.rds"
+input_file <- "data/fixed_R0.rds"
 output_dir <- "data"
 
 T_vals <- 1:6
