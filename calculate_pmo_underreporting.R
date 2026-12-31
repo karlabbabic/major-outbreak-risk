@@ -173,6 +173,48 @@ pmo_summarise_underreporting <- function(dt, Y, buffer, p_grid = seq(.3, 1, .01)
   c(file, posterior_files)
 }
 
+# Export the PMO curves and the posterior bars used in one manuscript figure.
+export_underreporting_plot_inputs <- function(buffer, observed) {
+  source_dir <- file.path("results/underreporting_2mil", paste0("buffer_", buffer))
+  plot_dir <- file.path("plot_inputs/underreporting", paste0("buffer_", buffer))
+  pmo_columns <- unlist(lapply(1:3, function(k) {
+    paste0(c("analytic", "ml", "tm"), "_pmo_pois", k)
+  }))
+  curves <- data.table::rbindlist(lapply(observed, function(y) {
+    file <- paste0("summary_over_p_Y_", paste(y, collapse = "_"), ".csv")
+    x <- data.table::fread(file.path(source_dir, file),
+                           select = c("Y1", "Y2", "Y3", "buffer", "p", pmo_columns))
+    stopifnot(nrow(x) > 0L, all(x$buffer == buffer), !anyDuplicated(x$p),
+              all(x$Y1 == y[1]), all(x$Y2 == y[2]), all(x$Y3 == y[3]))
+    x
+  }))
+
+  # Rank against the full posterior before retaining ten rows from each prior.
+  file <- file.path(source_dir, "posterior_rows_at_p_0.5_Y_1_2_0.csv")
+  cols <- paste0("P_I_given_Y_pois", 1:3)
+  posterior <- data.table::fread(file, select = c("Y1", "Y2", "Y3", "p", "buffer",
+                                                  "I1", "I2", "I3", cols))
+  stopifnot(nrow(posterior) == (buffer + 1L)^3L,
+            all(posterior$buffer == buffer), all(posterior$p == 0.5),
+            all(posterior$Y1 == 1 & posterior$Y2 == 2 & posterior$Y3 == 0),
+            !anyDuplicated(posterior, by = c("I1", "I2", "I3")))
+  top <- data.table::rbindlist(lapply(1:3, function(k) {
+    x <- posterior[, .(I1, I2, I3, Probability = get(cols[k]))]
+    stopifnot(all(is.finite(x$Probability)), all(x$Probability >= 0),
+              abs(sum(x$Probability) - 1) < 1e-8)
+    data.table::setorder(x, -Probability, I1, I2, I3)
+    x <- head(x, 10L)
+    x[, prior := k]
+    x
+  }))
+  dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+  paths <- file.path(plot_dir, c("pmo_by_reporting_probability.csv",
+                                "top10_posterior_Y_1_2_0_p_0.5.csv"))
+  data.table::fwrite(curves, paths[1])
+  data.table::fwrite(top, paths[2])
+  paths
+}
+
 # Build the shared incidence table and calculate underreporting results
 # for all four reported sequences using buffers of 18 and 36 cases per week.
 calculate_pmo_underreporting <- function(force = FALSE, chunk_size = 1000L, workers = 3L) {
@@ -184,8 +226,8 @@ calculate_pmo_underreporting <- function(force = FALSE, chunk_size = 1000L, work
   dir.create('results',showWarnings=FALSE)
   core <- new.env(parent=globalenv())
   sys.source('compute_analytic_pmo.R',envir=core)
-  w <- data.table::fread('data/serial_interval_weights.csv')$original
-  stopifnot(max(abs(w-readRDS('data/serial_interval_weights.rds')))<1e-12)
+  w <- data.table::fread('plot_inputs/serial_interval_weights.csv')$original
+  stopifnot(length(w) == 10L, all(is.finite(w)), all(w >= 0), abs(sum(w) - 1) < 1e-12)
   analytic <- pmo_latent_analytic(core,w,force=force,chunk_size=chunk_size,workers=workers)
   analytic_file <- 'results/analytic_pmo_3_weeks_current.csv'
   data.table::fwrite(analytic,analytic_file)
@@ -198,6 +240,9 @@ calculate_pmo_underreporting <- function(force = FALSE, chunk_size = 1000L, work
   for(buffer in c(18L,36L))for(Y in observed) {
     message('Refreshing under-reporting: buffer ',buffer,'; Y={',paste(Y,collapse=','),'}')
     outputs <- c(outputs,pmo_summarise_underreporting(merged,Y,buffer))
+  }
+  for (buffer in c(18L, 36L)) {
+    outputs <- c(outputs, export_underreporting_plot_inputs(buffer, observed))
   }
   invisible(outputs)
 }

@@ -2,13 +2,12 @@
 library(data.table)
 source("figure_style.R")
 
-buffer_to_plot <- 18L  # Main figure: 18; sensitivity figure: 36.
+buffer_to_plot <- getOption("pmo.underreporting_buffer", 18L)  # Main figure: 18; sensitivity figure: 36.
 stopifnot(buffer_to_plot %in% c(18L, 36L))
-folder <- file.path("results", "underreporting_2mil", paste0("buffer_", buffer_to_plot))
+folder <- file.path("plot_inputs", "underreporting", paste0("buffer_", buffer_to_plot))
 out_dir <- file.path("figures/underreporting_increased_nplot", paste0("buffer_", buffer_to_plot))
 posterior_Y <- c(1, 2, 0)
 p_pick <- 0.5
-top_n <- 10L
 highlight <- TRUE
 width_mm <- FIGURE_STYLE$wide_width_mm
 height_mm <- 185
@@ -25,34 +24,22 @@ posterior_label_angle <- 45
 pmo_margin <- calc_element("plot.margin", common_theme)
 pmo_margin[2] <- grid::unit(37, "pt")
 
-summary_dt <- rbindlist(lapply(Y_values, function(y) {
-  path <- file.path(folder, paste0("summary_over_p_Y_", paste(y, collapse = "_"), ".csv"))
-  x <- fread(path)
-  stopifnot(all(x$Y1 == y[1]), all(x$Y2 == y[2]), all(x$Y3 == y[3]), !anyDuplicated(x$p))
-  x[, Y_label := label_Y(y)]
-  x
-}))
-post_path <- file.path(folder, paste0("posterior_rows_at_p_0.5_Y_",
-                                      paste(posterior_Y, collapse = "_"), ".csv"))
-post_cols <- paste0("P_I_given_Y_pois", 1:3)
-posterior <- fread(post_path, select = c("Y1", "Y2", "Y3", "buffer", "p", "I1", "I2", "I3", post_cols))
-posterior <- posterior[abs(p - p_pick) < 1e-9]
-if (!nrow(posterior)) stop("Chosen reporting probability is absent from the posterior file.")
-stopifnot(all(posterior$Y1 == posterior_Y[1]), all(posterior$Y2 == posterior_Y[2]),
-          all(posterior$Y3 == posterior_Y[3]), !anyDuplicated(posterior[, .(I1, I2, I3)]))
-summary_pick <- summary_dt[Y_label == label_Y(posterior_Y) & abs(p - p_pick) < 1e-9]
-stopifnot(nrow(summary_pick) == 1L, all(posterior$buffer == summary_pick$buffer),
-          nrow(posterior) == summary_pick$n_sequences)
+summary_dt <- fread(file.path(folder, "pmo_by_reporting_probability.csv"))
+summary_dt[, Y_label := paste0("{", Y1, ",", Y2, ",", Y3, "}")]
+stopifnot(all(summary_dt$buffer == buffer_to_plot),
+          setequal(unique(summary_dt$Y_label), vapply(Y_values, label_Y, "")),
+          !anyDuplicated(summary_dt, by = c("Y_label", "p")))
 
-top_posterior <- rbindlist(lapply(1:3, function(k) {
-  x <- posterior[, .(I1, I2, I3, Probability = get(post_cols[k]))]
-  stopifnot(all(is.finite(x$Probability)), abs(sum(x$Probability) - 1) < 1e-8)
-  setorder(x, -Probability, I1, I2, I3)
-  x <- head(x, top_n)
-  x[, `:=`(prior = k, top_mass = sum(Probability),
-           I_label = paste0("{", I1, ",", I2, ",", I3, "}"))]
-  x
-}))
+top_file <- sprintf("top10_posterior_Y_%s_p_%s.csv",
+                    paste(posterior_Y, collapse = "_"), format(p_pick, trim = TRUE))
+top_posterior <- fread(file.path(folder, top_file))
+stopifnot(setequal(top_posterior$prior, 1:3), all(top_posterior[, .N, by = prior]$N == 10L),
+          !anyDuplicated(top_posterior, by = c("prior", "I1", "I2", "I3")),
+          all(is.finite(top_posterior$Probability)),
+          all(top_posterior$Probability >= 0 & top_posterior$Probability <= 1))
+setorder(top_posterior, prior, -Probability, I1, I2, I3)
+top_posterior[, top_mass := base::sum(Probability), by = prior]
+top_posterior[, I_label := paste0("{", I1, ",", I2, ",", I3, "}")]
 posterior_limit <- ceiling(max(top_posterior$Probability) * 40) / 40
 
 make_posterior_panel <- function(k, tag) {
