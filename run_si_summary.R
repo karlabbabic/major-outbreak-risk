@@ -3,11 +3,11 @@ source("plot_si_summary.R")
 width_mm <- FIGURE_STYLE$wide_width_mm
 height_mm <- 132
 
-weights <- fread("data/serial_interval_weights.csv")
+weights <- fread("plot_inputs/serial_interval_weights.csv")
 scenarios <- data.table(
   weight_column = c("w_08", "original", "w_12"),
   label = c("Shorter mean (0.8\u00d7)", "Baseline mean (1\u00d7)", "Longer mean (1.2\u00d7)"),
-  folder = c("uniform_0_10_si_08_2mil", "uniform_0_10_2mil", "uniform_0_10_si_12_2mil")
+  folder = c("plot_inputs/serial_interval_mean/mean_0.8x_2mil", "plot_inputs/baseline", "plot_inputs/serial_interval_mean/mean_1.2x_2mil")
 )
 
 # Retain the same sequence order in all three summaries.
@@ -15,7 +15,7 @@ Ys <- list(c(1, 2, 0), c(1, 0, 0), c(1, 2, 1), c(1, 4, 3),
            c(1, 3, 1), c(1, 2, 3), c(1, 0, 1), c(1, 3, 2))
 summaries <- lapply(seq_len(nrow(scenarios)), function(i) {
   build_pmo_summary(Ys, w = weights[[scenarios$weight_column[i]]],
-                    pmo_dir = file.path("pmo_outputs", scenarios$folder[i]))
+                    pmo_dir = scenarios$folder[i])
 })
 
 p_si <- plot_serial_intervals(weights, title = "Serial interval distribution")
