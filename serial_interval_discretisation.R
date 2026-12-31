@@ -1,4 +1,5 @@
 ## Serial interval discretisation (based on Ogi-Gittins et al)
+library(data.table)
 
 # Parameters of the gamma dist (WHO Ebola Response Team)
 mean_si <- 15.3/7
@@ -8,29 +9,35 @@ sd_si <- 9.3/7
 shape_si <- (mean_si / sd_si)^2
 rate_si <- mean_si / (sd_si^2)
 
-# Gamma density function
-g <- function(u) {
-  dgamma(u, shape = shape_si, rate = rate_si)
+# Triangular discretisation with the remaining probability assigned to week 1.
+k_max <- 10L
+compute_weights <- function(mean_weeks) {
+  shape <- (mean_weeks / sd_si)^2
+  rate <- mean_weeks / sd_si^2
+  wk <- vapply(2:k_max, function(k) {
+    integrate(function(u) (1 - abs(u - k)) * dgamma(u, shape, rate),
+              lower = k - 1, upper = k + 1)$value
+  }, numeric(1))
+  c(1 - sum(wk), wk)
+}
+w <- compute_weights(mean_si)
+
+# Alternative: direct weekly binning
+compute_wk_binned <- function(k) {
+  pgamma(k + 0.5, shape = shape_si, rate = rate_si) -
+    pgamma(k - 0.5, shape = shape_si, rate = rate_si)
 }
 
-# Compute w_k for k = 2, 3, ..., k_max
-compute_wk <- function(k) {
-  integrand <- function(u) {
-    (1 - abs(u - k)) * g(u)
-  }
-  integrate(integrand, lower = k - 1, upper = k + 1)$value
-}
+wk_binned <- sapply(2:k_max, compute_wk_binned)
 
-k_max <- 10
-k_vals <- 2:k_max
-wk_vals <- sapply(k_vals, compute_wk)
+# Same normalisation convention as original method
+w_binned <- c(1 - sum(wk_binned), wk_binned)
 
-# Compute w_1 such that sum(w_k) = 1
-w1 <- 1 - sum(wk_vals)
-
-# Combine
-w <- c(w1, wk_vals)
-w
-
-dir.create("data", showWarnings = FALSE, recursive = TRUE)
-saveRDS(w, file = "data/serial_interval_weights.rds")
+# Retain the exact baseline doubles used in the archived simulations.
+weights <- data.table(
+  week = seq_len(k_max), w_08 = compute_weights(0.8 * mean_si),
+  original = sprintf("%.17g", w), w_12 = compute_weights(1.2 * mean_si),
+  direct_binning = w_binned
+)
+dir.create("plot_inputs", showWarnings = FALSE)
+fwrite(weights, "plot_inputs/serial_interval_weights.csv", quote = FALSE)

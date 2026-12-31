@@ -3,7 +3,7 @@ source("figure_style.R")
 # Parameters
 set.seed(42)
 T <- 200  # Total time steps
-w <- readRDS("data/serial_interval_weights.rds")
+w <- read.csv("plot_inputs/serial_interval_weights.csv")$original
 S <- length(w)
 stopifnot(S == 10L)
 n_plot <- 300L
