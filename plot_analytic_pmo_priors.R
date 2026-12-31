@@ -5,7 +5,7 @@ library(patchwork)
 
 source("figure_style.R")
 source("compute_analytic_pmo.R")
-w <- readRDS("data/serial_interval_weights.rds")
+w <- read.csv("plot_inputs/serial_interval_weights.csv")$original
 
 prior_gamma_R <- function(mean, sd) {
   stopifnot(length(mean) == 1L, length(sd) == 1L,
@@ -84,9 +84,9 @@ library(data.table)
 
 # Directories containing ML and TM outputs
 method_dirs <- c(
-  "Uniform(0, 10)"       = "pmo_outputs/uniform_0_10_2mil",
-  "Gamma(mean=5, SD=5)"  = "pmo_outputs/gamma_5_5_2mil",
-  "Gamma(mean=2, SD=1)"  = "pmo_outputs/gamma_2_1_2mil"
+  "Uniform(0, 10)"       = "plot_inputs/baseline",
+  "Gamma(mean=5, SD=5)"  = "plot_inputs/r0_priors/gamma_5_5_2mil",
+  "Gamma(mean=2, SD=1)"  = "plot_inputs/r0_priors/gamma_2_1_2mil"
 )
 
 read_method_estimates <- function(prior_name, out_dir) {
