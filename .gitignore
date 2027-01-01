@@ -1,16 +1,14 @@
-# R session and project files
+# Local R and RStudio files
 .Rhistory
-.RData
 .Rproj.user/
-
-# Temporary or large environment saves
-*.RDataTmp
-*.RDataTmp*
 *.RData
+*.RDataTmp*
 *.rds
+
+# Generated simulation datasets and analysis results
+/data/
+/results/
 
 # System files
 .DS_Store
 Thumbs.db
-*.Rproj
-.Rproj.user/
