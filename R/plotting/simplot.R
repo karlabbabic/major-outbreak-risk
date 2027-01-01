@@ -1,4 +1,4 @@
-source("figure_style.R")
+source("R/plotting/figure_style.R")
 
 # Parameters
 set.seed(42)

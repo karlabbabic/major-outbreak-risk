@@ -1,4 +1,4 @@
-source("plot_si_summary.R")
+source("R/plotting/plot_si_summary.R")
 
 width_mm <- FIGURE_STYLE$wide_width_mm
 height_mm <- 132

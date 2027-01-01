@@ -3,8 +3,8 @@
 library(ggplot2)
 library(patchwork)
 
-source("figure_style.R")
-source("compute_analytic_pmo.R")
+source("R/plotting/figure_style.R")
+source("R/analysis/compute_analytic_pmo.R")
 w <- read.csv("plot_inputs/serial_interval_weights.csv")$original
 
 prior_gamma_R <- function(mean, sd) {

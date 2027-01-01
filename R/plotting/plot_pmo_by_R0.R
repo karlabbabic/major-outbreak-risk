@@ -1,5 +1,5 @@
 library(data.table)
-source("figure_style.R")
+source("R/plotting/figure_style.R")
 
 input_file <- "plot_inputs/fixed_r0/pmo_summary.csv"
 out_dir <- "figures/pmo_by_R0"

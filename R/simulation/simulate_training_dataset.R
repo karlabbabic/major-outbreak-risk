@@ -1,9 +1,9 @@
 # From the project root:
-# source("simulate_training_dataset.R")
+# source("R/simulation/simulate_training_dataset.R")
 # simulate_training_dataset("pois_2")
 
 library(data.table)
-source("simulation_configs.R", local = TRUE)
+source("R/simulation/simulation_configs.R", local = TRUE)
 
 # Simulate one renewal-Poisson trajectory through extinction or the threshold.
 simulate_outbreak <- function(R, w, I1, threshold = 100, max_time = 1000, store_until = 3) {

@@ -1,4 +1,4 @@
-# Called by refresh_analytic_caches.R; uses the corrected shared analytic helper.
+# Called by local_scripts/refresh_analytic_caches.R; uses the corrected shared analytic helper.
 library(data.table)
 
 input_file <- "data/fixed_R0.rds"
@@ -6,7 +6,7 @@ output_dir <- "data"
 
 T_vals <- 1:6
 
-source("compute_analytic_pmo.R")
+source("R/analysis/compute_analytic_pmo.R")
 
 prior <- prior_R(L = 0, U = 10)
 

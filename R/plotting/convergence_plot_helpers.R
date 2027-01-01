@@ -28,7 +28,7 @@ convergence_plot_inputs <- function(output_root, model_ids, saved_dirs, saved_ma
 }
 
 load_convergence_plotter <- function() {
-  file <- "plot_convergence.R"
+  file <- "R/plotting/plot_convergence.R"
   if (!file.exists(file)) stop("Run from the major-outbreak-risk project root.")
   env <- new.env(parent = globalenv())
   env$source <- function(file, ...) base::source(file, local = env, ...)

@@ -1,5 +1,5 @@
 # Four independent datasets; all panels condition on {1,2,0}.
-source("convergence_plot_helpers.R", local = TRUE)
+source("R/plotting/convergence_plot_helpers.R", local = TRUE)
 
 make_independent_convergence <- function(
     output_file = "figures/convergence_independent_datasets.pdf",

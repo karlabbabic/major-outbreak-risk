@@ -1,4 +1,4 @@
-source("plot_si_summary.R")
+source("R/plotting/plot_si_summary.R")
 width_mm <- 100
 height_mm <- 140
 out_dir <- "figures/serial_interval_discretisation"

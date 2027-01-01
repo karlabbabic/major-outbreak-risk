@@ -1,6 +1,6 @@
 # Rebuild the published curves from the archived simulation datasets:
-# Rscript calculate_tm_convergence.R
-# In RStudio: source("calculate_tm_convergence.R"); export_tm_convergence()
+# Rscript R/analysis/calculate_tm_convergence.R
+# In RStudio: source("R/analysis/calculate_tm_convergence.R"); export_tm_convergence()
 
 tm_convergence_file <- function(directory, target) {
   file.path(directory, paste0("tm_convergence_", paste(target, collapse = "_"), ".csv"))

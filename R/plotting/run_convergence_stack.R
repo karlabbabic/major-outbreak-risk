@@ -1,14 +1,14 @@
 # Run from the major-outbreak-risk RStudio project root:
-# source("run_convergence_stack.R")
+# source("R/plotting/run_convergence_stack.R")
 # Reads existing results only. Exports figures/convergence_stack.pdf.
-source("convergence_plot_helpers.R", local = TRUE)
+source("R/plotting/convergence_plot_helpers.R", local = TRUE)
 
 make_convergence_stack <- function(
     output_file = "figures/convergence_stack.pdf",
     master_file = "data/training_data_baseline_seed_123.rds",
     merged_dir = "plot_inputs/baseline",
     output_root = getOption("pmo.convergence_output_root")) {
-  if (!file.exists("plot_convergence.R")) {
+  if (!file.exists("R/plotting/plot_convergence.R")) {
     stop("Run this script from the major-outbreak-risk project root.")
   }
 
@@ -20,7 +20,7 @@ make_convergence_stack <- function(
   }
 
   convergence <- plot_environment()
-  base::source("plot_convergence.R", local = convergence)
+  base::source("R/plotting/plot_convergence.R", local = convergence)
 
   inputs <- convergence_plot_inputs(output_root, "main_3_weeks", merged_dir, master_file)
   master_dt <- if (!is.null(output_root) || !missing(master_file)) readRDS(inputs$master)
@@ -37,7 +37,7 @@ make_convergence_stack <- function(
 
   # Reuse panel (c)'s existing calculations, skipping its separate print/export.
   summary <- plot_environment()
-  for (expr in parse("plot_pmo_comparison_summary.R")) {
+  for (expr in parse("R/plotting/plot_pmo_comparison_summary.R")) {
     if (is.call(expr) && as.character(expr[[1]])[1] %in%
         c("print", "ggsave", "save_figure", "fwrite", "dir.create")) next
     eval(expr, envir = summary)

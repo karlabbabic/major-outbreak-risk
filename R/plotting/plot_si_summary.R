@@ -1,7 +1,7 @@
 library(data.table)
 library(ggplot2)
-source("figure_style.R")
-source("compute_analytic_pmo.R")
+source("R/plotting/figure_style.R")
+source("R/analysis/compute_analytic_pmo.R")
 
 SI_COLOURS <- c(w_08 = "#984EA3", original = "#1693D2", w_12 = "#E69F00")
 SI_LABELS <- c(w_08 = "0.8\u00d7", original = "1\u00d7", w_12 = "1.2\u00d7")

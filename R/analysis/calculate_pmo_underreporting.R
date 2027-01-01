@@ -44,8 +44,8 @@ pmo_process_analytic_chunk <- function(j,parts,grid,core,w,key,folder,force) {
 # analytic PMOs and likelihoods for the underreporting analysis.
 pmo_latent_analytic <- function(core,w,force=FALSE,chunk_size=1000L,workers=3L) {
   grid <- data.table::as.data.table(expand.grid(I1=1:37,I2=0:38,I3=0:38))
-  key <- pmo_hash_object(list(version=1L,helper=unname(tools::md5sum('compute_analytic_pmo.R')),
-    builder=unname(tools::md5sum('calculate_pmo_underreporting.R')),w=w,grid=as.data.frame(grid)))
+  key <- pmo_hash_object(list(version=1L,helper=unname(tools::md5sum('R/analysis/compute_analytic_pmo.R')),
+    builder=unname(tools::md5sum('R/analysis/calculate_pmo_underreporting.R')),w=w,grid=as.data.frame(grid)))
   folder <- file.path('results/analytic_cache_chunks',key)
   dir.create(folder,recursive=TRUE,showWarnings=FALSE)
   parts <- split(seq_len(nrow(grid)),ceiling(seq_len(nrow(grid))/chunk_size))
@@ -225,7 +225,7 @@ calculate_pmo_underreporting <- function(force = FALSE, chunk_size = 1000L, work
   on.exit(data.table::setDTthreads(previous_threads), add = TRUE)
   dir.create('results',showWarnings=FALSE)
   core <- new.env(parent=globalenv())
-  sys.source('compute_analytic_pmo.R',envir=core)
+  sys.source('R/analysis/compute_analytic_pmo.R',envir=core)
   w <- data.table::fread('plot_inputs/serial_interval_weights.csv')$original
   stopifnot(length(w) == 10L, all(is.finite(w)), all(w >= 0), abs(sum(w) - 1) < 1e-12)
   analytic <- pmo_latent_analytic(core,w,force=force,chunk_size=chunk_size,workers=workers)

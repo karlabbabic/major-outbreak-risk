@@ -5,9 +5,9 @@
 library(data.table)
 library(scales)
 
-source("figure_style.R")
-source("calculate_tm_convergence.R")
-source("compute_analytic_pmo.R")
+source("R/plotting/figure_style.R")
+source("R/analysis/calculate_tm_convergence.R")
+source("R/analysis/compute_analytic_pmo.R")
 
 PMO_PROFILES <- list(
   stacked = list(

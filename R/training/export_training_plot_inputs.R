@@ -1,5 +1,5 @@
 # After running both training scripts, run from the project root:
-# Rscript export_training_plot_inputs.R
+# Rscript R/training/export_training_plot_inputs.R
 library(data.table)
 
 export_training_plot_inputs <- function(convergence_dir = "results/convergence",

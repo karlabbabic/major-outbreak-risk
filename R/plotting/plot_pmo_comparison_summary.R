@@ -5,8 +5,8 @@
 library(data.table)
 library(ggplot2)
 
-source("figure_style.R")
-source("compute_analytic_pmo.R")
+source("R/plotting/figure_style.R")
+source("R/analysis/compute_analytic_pmo.R")
 
 w <- read.csv("plot_inputs/serial_interval_weights.csv")$original
 

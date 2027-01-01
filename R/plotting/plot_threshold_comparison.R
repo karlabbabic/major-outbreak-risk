@@ -1,11 +1,11 @@
 library(data.table)
 library(ggplot2)
-source("compute_analytic_pmo.R")
+source("R/analysis/compute_analytic_pmo.R")
 
 METHOD_COLOURS <- c(ML = "#538F40", TM = "#45499D", "Analytic reference" = "#EC4D53")
 THRESHOLD_COLOURS <- c("50" = "#bd7eb0", "100" = "#1693D2",
                        "200" = "#ffaa00", "500" = "#269a4f")
-source("figure_style.R")
+source("R/plotting/figure_style.R")
 
 theme_threshold_figure <- function() theme_figure()
 

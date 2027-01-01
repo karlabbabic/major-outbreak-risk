@@ -1,4 +1,4 @@
-# From the project root, run Rscript calculate_threshold_pmo.R, or source this
+# From the project root, run Rscript R/analysis/calculate_threshold_pmo.R, or source this
 # file in RStudio and call calculate_threshold_pmo() with the simulation RDS.
 library(data.table)
 

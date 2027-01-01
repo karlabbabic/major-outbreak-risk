@@ -1,4 +1,4 @@
-source("figure_style.R")
+source("R/plotting/figure_style.R")
 library(patchwork)
 
 width_mm <- FIGURE_STYLE$wide_width_mm

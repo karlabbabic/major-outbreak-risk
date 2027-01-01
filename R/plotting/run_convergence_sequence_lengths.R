@@ -1,6 +1,6 @@
-# Run from the project root: source("run_convergence_sequence_lengths.R")
+# Run from the project root: source("R/plotting/run_convergence_sequence_lengths.R")
 # Panels (a–d) use the same simulation dataset and two to five observed weeks.
-source("convergence_plot_helpers.R", local = TRUE)
+source("R/plotting/convergence_plot_helpers.R", local = TRUE)
 
 make_sequence_length_convergence <- function(
     output_file = "figures/convergence_sequence_lengths.pdf",

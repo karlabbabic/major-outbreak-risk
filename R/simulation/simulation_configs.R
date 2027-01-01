@@ -1,5 +1,5 @@
 # Settings for the simulation datasets used in the manuscript.
-# From the project root: source("simulation_configs.R")
+# From the project root: source("R/simulation/simulation_configs.R")
 # Inspect one configuration with simulation_configs$gamma_5_5.
 
 # Gamma arguments in R are shape = (mean / SD)^2 and rate = mean / SD^2.

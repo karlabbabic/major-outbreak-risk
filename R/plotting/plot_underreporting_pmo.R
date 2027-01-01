@@ -1,6 +1,6 @@
 # Run from the major-outbreak-risk project root. Reads completed results only.
 library(data.table)
-source("figure_style.R")
+source("R/plotting/figure_style.R")
 
 buffer_to_plot <- getOption("pmo.underreporting_buffer", 18L)  # Main figure: 18; sensitivity figure: 36.
 stopifnot(buffer_to_plot %in% c(18L, 36L))

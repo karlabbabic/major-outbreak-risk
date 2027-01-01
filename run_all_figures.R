@@ -9,20 +9,20 @@ run_all_figures <- function(project_dir = ".", output_dir = file.path(project_di
 
   # Pair each standalone plotting script with the PDF it produces.
   plots <- list(
-    Fig1 = c("simplot.R", "figures/fig1.pdf"),
-    Fig3 = c("run_convergence_stack.R", "figures/convergence_stack.pdf"),
-    Fig4 = c("run_convergence_sequence_lengths.R", "figures/convergence_sequence_lengths.pdf"),
-    Fig5 = c("plot_underreporting_pmo.R",
+    Fig1 = c("R/plotting/simplot.R", "figures/fig1.pdf"),
+    Fig3 = c("R/plotting/run_convergence_stack.R", "figures/convergence_stack.pdf"),
+    Fig4 = c("R/plotting/run_convergence_sequence_lengths.R", "figures/convergence_sequence_lengths.pdf"),
+    Fig5 = c("R/plotting/plot_underreporting_pmo.R",
              "figures/underreporting_increased_nplot/buffer_18/underreporting_buffer_18.pdf"),
-    S1_Fig = c("run_convergence_independent.R", "figures/convergence_independent_datasets.pdf"),
-    S2_Fig = c("plot_analytic_pmo_priors.R", "results/prior_comparison/analytic_pmo_three_priors.pdf"),
-    S3_Fig = c("run_si_summary.R", "figures/serial_interval_summary/serial_interval_mean.pdf"),
-    S4_Fig = c("plot_si_discretisation.R",
+    S1_Fig = c("R/plotting/run_convergence_independent.R", "figures/convergence_independent_datasets.pdf"),
+    S2_Fig = c("R/plotting/plot_analytic_pmo_priors.R", "results/prior_comparison/analytic_pmo_three_priors.pdf"),
+    S3_Fig = c("R/plotting/run_si_summary.R", "figures/serial_interval_summary/serial_interval_mean.pdf"),
+    S4_Fig = c("R/plotting/plot_si_discretisation.R",
                "figures/serial_interval_discretisation/serial_interval_discretisation.pdf"),
-    S5_Fig = c("run_threshold_comparison.R", "figures/threshold_comparison/threshold_comparison.pdf"),
-    S6_Fig = c("plot_pmo_by_R0.R", "figures/pmo_by_R0/pmo_by_R0.pdf"),
-    S7_Fig = c("plot_I1_priors.R", "figures/I1_priors.pdf"),
-    S8_Fig = c("plot_underreporting_pmo.R",
+    S5_Fig = c("R/plotting/run_threshold_comparison.R", "figures/threshold_comparison/threshold_comparison.pdf"),
+    S6_Fig = c("R/plotting/plot_pmo_by_R0.R", "figures/pmo_by_R0/pmo_by_R0.pdf"),
+    S7_Fig = c("R/plotting/plot_I1_priors.R", "figures/I1_priors.pdf"),
+    S8_Fig = c("R/plotting/plot_underreporting_pmo.R",
                "figures/underreporting_increased_nplot/buffer_36/underreporting_buffer_36.pdf")
   )
 
@@ -36,11 +36,11 @@ run_all_figures <- function(project_dir = ".", output_dir = file.path(project_di
     unlink(build_dir, recursive = TRUE)
   }, add = TRUE)
 
-  scripts <- list.files(project_dir, pattern = "\\.R$", full.names = TRUE)
-  inputs <- file.path(project_dir, "plot_inputs")
-  if (!dir.exists(inputs) || !all(file.copy(scripts, build_dir)) ||
-      !file.copy(inputs, build_dir, recursive = TRUE)) {
-    stop("Could not copy the plotting scripts and plot_inputs/ into the temporary project.")
+  for (folder in c("R", "plot_inputs")) {
+    path <- file.path(project_dir, folder)
+    if (!dir.exists(path) || !file.copy(path, build_dir, recursive = TRUE)) {
+      stop("Could not copy ", folder, "/ into the temporary project.")
+    }
   }
   setwd(build_dir)
   rscript <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")

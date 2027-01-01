@@ -1,5 +1,5 @@
 # All four thresholds use the same two million simulated outbreaks (simulation seed 123).
-source("plot_threshold_comparison.R")
+source("R/plotting/plot_threshold_comparison.R")
 
 w <- read.csv("plot_inputs/serial_interval_weights.csv")$original
 tm_file <- "plot_inputs/outbreak_thresholds/tm_pmo_by_threshold_2mil.csv"
