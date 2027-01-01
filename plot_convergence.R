@@ -297,8 +297,8 @@ plot_convergence <- function(target,
                           colour = PMO_COLOURS[["ML"]],
                           linewidth = 0.8, alpha = 0.74, direction = "hv") +
     scale_x_log10(
-      breaks = 10^c(0, 2, 4, 6),
-      labels = format_pmo_n,
+      breaks = 10^(0:6),
+      labels = scales::label_log(base = 10),
       minor_breaks = NULL
     ) +
     scale_y_continuous(
@@ -309,9 +309,7 @@ plot_convergence <- function(target,
     labs(title = title, tag = tag,
          x = expression("Training dataset size (" * italic(S) * ")"), y = "PMO") +
     coord_cartesian(xlim = c(1, 1e6), clip = "on") +
-    theme_figure(font_family) +
-    # Leave room for the final decimal tick label at the panel edge.
-    theme(plot.margin = margin(5.5, 14, 5.5, 5.5, unit = "pt"))
+    theme_figure(font_family)
   p <- inline_figure_title(p)
   
   # Coloured dashed vertical convergence thresholds
