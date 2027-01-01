@@ -9,7 +9,8 @@ source("figure_style.R")
 
 theme_threshold_figure <- function() theme_figure()
 
-build_threshold_results <- function(Ys, scenarios, w, prior = prior_R(0, 10)) {
+build_threshold_results <- function(Ys, scenarios, w, prior = prior_R(0, 10),
+                                    results_root = "results/thresholds") {
   stopifnot(length(Ys) > 0, all(lengths(Ys) == 3L),
             all(is.finite(unlist(Ys))), all(unlist(Ys) >= 0),
             all(unlist(Ys) == floor(unlist(Ys))),
@@ -28,7 +29,7 @@ build_threshold_results <- function(Ys, scenarios, w, prior = prior_R(0, 10)) {
   }, numeric(1))]
 
   results <- rbindlist(lapply(seq_len(nrow(scenarios)), function(i) {
-    folder <- file.path("pmo_outputs", scenarios$folder[i])
+    folder <- file.path(results_root, scenarios$folder[i])
     ml <- fread(file.path(folder, "ml_pmo_3_weeks.csv"))
     tm <- fread(file.path(folder, "tm_pmo_3_weeks.csv"))
     stopifnot(!anyDuplicated(ml[, ..cols]), !anyDuplicated(tm[, ..cols]))

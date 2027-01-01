@@ -83,7 +83,7 @@ pmo_merge_latent_models <- function(analytic) {
   dt <- data.table::copy(analytic)
   keys <- c('I1','I2','I3')
   for(k in 1:3) {
-    folder <- file.path('pmo_outputs',paste0('underreporting_prior_',k))
+    folder <- file.path('results/full_size',paste0('underreporting_prior_',k))
     ml <- data.table::fread(file.path(folder,'ml_pmo_3_weeks.csv'))[,c(keys,'pmo_ml'),with=FALSE]
     tm <- data.table::fread(file.path(folder,'tm_pmo_3_weeks.csv'))
     tm_column <- if('pmo_tm' %in% names(tm))'pmo_tm'else'TM'
